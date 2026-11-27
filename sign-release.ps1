@@ -17,6 +17,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+$ExpectedSignerSubject = 'CN=Andrew Ziem, O=Andrew Ziem, L=Colorado Springs, S=co, C=US'
+$ExpectedSignerIssuerRegex = '^CN=Microsoft ID Verified CS EOC CA [0-9]+,O=Microsoft Corporation,C=US$'
+$ExpectedArtifactSigningProfileEku = '1.3.6.1.4.1.311.97.243976204.983822444.188245890.155243390'
+
 function Reset-Directory([string]$Path) {
     if (Test-Path -LiteralPath $Path) {
         Remove-Item -LiteralPath $Path -Recurse -Force
@@ -34,6 +38,44 @@ function Get-OneFile([string]$Path, [string]$Filter) {
 
 function Get-SigningFiles([string]$Root) {
     return @(Get-ChildItem -Path $Root -Recurse -File -Include '*.exe', '*.dll', '*.pyd')
+}
+
+function ConvertTo-NormalizedDistinguishedName([string]$Name) {
+    return ($Name -replace '\s*,\s*', ',').Trim()
+}
+
+function Get-EnhancedKeyUsageOids($Certificate) {
+    $oids = [System.Collections.Generic.List[string]]::new()
+    foreach ($extension in $Certificate.Extensions) {
+        if ($extension.Oid.Value -ne '2.5.29.37') {
+            continue
+        }
+        $ekuExtension = [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($extension, $extension.Critical)
+        foreach ($oid in $ekuExtension.EnhancedKeyUsages) {
+            $oids.Add($oid.Value)
+        }
+    }
+    return $oids.ToArray()
+}
+
+function Get-SignerCertificateErrors($Certificate) {
+    $errors = @()
+    $subject = ConvertTo-NormalizedDistinguishedName $Certificate.Subject
+    $expectedSubject = ConvertTo-NormalizedDistinguishedName $ExpectedSignerSubject
+    if ($subject -ne $expectedSubject) {
+        $errors += "unexpected signer subject: $subject"
+    }
+
+    $issuer = ConvertTo-NormalizedDistinguishedName $Certificate.Issuer
+    if ($issuer -notmatch $ExpectedSignerIssuerRegex) {
+        $errors += "unexpected signer issuer: $issuer"
+    }
+
+    $ekus = @(Get-EnhancedKeyUsageOids $Certificate)
+    if ($ekus -notcontains $ExpectedArtifactSigningProfileEku) {
+        $errors += "unexpected Artifact Signing profile EKU: $($ekus -join ',')"
+    }
+    return $errors
 }
 
 if ($Phase -eq 'Prepare') {
@@ -109,17 +151,26 @@ foreach ($property in $map.PSObject.Properties) {
 $workRoot = (Resolve-Path -LiteralPath $WorkDir).Path
 $bad = @(foreach ($file in Get-SigningFiles $workRoot) {
     $signature = Get-AuthenticodeSignature -FilePath $file.FullName
-    if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate) {
+    $certificateErrors = @()
+    if ($null -eq $signature.SignerCertificate) {
+        $certificateErrors += 'missing signer certificate'
+    }
+    else {
+        $certificateErrors = @(Get-SignerCertificateErrors $signature.SignerCertificate)
+    }
+
+    if ($signature.Status -ne 'Valid' -or $null -eq $signature.TimeStamperCertificate -or $certificateErrors.Count -gt 0) {
         [pscustomobject]@{
             Path = $file.FullName
             Status = $signature.Status
             HasTimestamp = ($null -ne $signature.TimeStamperCertificate)
+            ValidationErrors = ($certificateErrors -join '; ')
         }
     }
 })
 if ($bad.Count -gt 0) {
-    $bad | ForEach-Object { Write-Warning "$($_.Status), timestamp=$($_.HasTimestamp): $($_.Path)" }
-    throw 'Files without a valid, timestamped signature remain'
+    $bad | ForEach-Object { Write-Warning "$($_.Status), timestamp=$($_.HasTimestamp), errors=$($_.ValidationErrors): $($_.Path)" }
+    throw 'Files without a valid, timestamped signature from the expected certificate profile remain'
 }
 
 $items = @(Get-Content -LiteralPath sign-state.json -Raw | ConvertFrom-Json)
