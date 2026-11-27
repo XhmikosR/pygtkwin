@@ -87,9 +87,9 @@ jobs:
           "$venv_dir/python" -m pip check
           echo "$venv_dir" >> "$GITHUB_PATH"
 
-      - name: Test the GIR filter
+      - name: Test Python helpers
         shell: bash
-        run: python -m unittest gir/test_filter_glib_gir.py
+        run: python -m unittest gir/test_filter_glib_gir.py test_wheel_repack.py
 
       - name: Set up pygtkwin environment
         uses: $/actions/pygtkwin-env
@@ -290,10 +290,6 @@ jobs:
         with:
           name: unsigned-pygobject-win_amd64
           path: unsigned-artifacts/pygobject-win_amd64
-
-      - name: Test wheel repacking
-        shell: pwsh
-        run: python -m unittest test_wheel_repack.py
 
       - name: Prepare files for signing
         shell: pwsh
