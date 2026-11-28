@@ -335,6 +335,9 @@ jobs:
     needs: sign-release
     permissions:
       contents: write # create the release and upload its files
+    # The themes workflow creates the same release, so never both at once
+    concurrency:
+      group: release-${{ github.ref }}
 
     steps:
       - name: Checkout code
@@ -371,3 +374,18 @@ jobs:
           TAG: ${{ github.ref_name }}
           NOTES_FILE: release-files/versions.md
         run: ./create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
+
+      # The themes workflow uploads to the same draft from its own run, which is
+      # done long before signing is approved. Check its archive arrived rather
+      # than publishing half a release.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qxF 'gtk-themes.7z'; then
+            echo 'gtk-themes.7z is missing; leaving the release as a draft' >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false

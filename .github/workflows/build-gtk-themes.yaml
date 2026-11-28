@@ -85,6 +85,9 @@ jobs:
     needs: build
     permissions:
       contents: write # create the release and upload its files
+    # The PyGTK workflow creates the same release, so never both at once
+    concurrency:
+      group: release-${{ github.ref }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,6 +99,7 @@ jobs:
         with:
           name: gtk-themes.7z
 
+      # Uploads to a draft; the PyGTK workflow publishes the release
       - name: Create Release
         env:
           GH_TOKEN: ${{ github.token }}

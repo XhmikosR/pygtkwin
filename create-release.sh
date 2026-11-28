@@ -6,7 +6,9 @@ set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 # Create the release for a tag with the given files, or add them to it if it
-# already exists. The PyGTK and themes workflows publish to the same release.
+# already exists. The PyGTK and themes workflows publish to the same release,
+# so it starts as a draft and the PyGTK workflow publishes it once the signed
+# files are up. A tag that only builds themes leaves a draft to publish by hand.
 # NOTES_FILE, if set, goes at the top of the release notes.
 # Needs GH_TOKEN and GH_REPO.
 # Usage: ./create-release.sh <tag> <file>...
@@ -22,7 +24,7 @@ fi
 created=false
 if ! gh release view "${tag}" > /dev/null 2>&1; then
     # The other workflow can still create it first, then upload below
-    if gh release create "${tag}" --verify-tag --generate-notes "$@"; then
+    if gh release create "${tag}" --draft --verify-tag --generate-notes "$@"; then
         created=true
     fi
 fi
