@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 $ExpectedSignerSubject = 'CN=Andrew Ziem, O=Andrew Ziem, L=Colorado Springs, S=co, C=US'
-$ExpectedSignerIssuerRegex = '^CN=Microsoft ID Verified CS EOC CA [0-9]+,O=Microsoft Corporation,C=US$'
+$ExpectedSignerIssuerRegex = '^CN=Microsoft ID Verified CS (AOC|EOC) CA [0-9]+,O=Microsoft Corporation,C=US$'
 $ExpectedArtifactSigningProfileEku = '1.3.6.1.4.1.311.97.243976204.983822444.188245890.155243390'
 
 function Reset-Directory([string]$Path) {
