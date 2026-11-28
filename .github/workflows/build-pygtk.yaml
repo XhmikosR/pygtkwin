@@ -247,11 +247,13 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  # Only this job can use Azure. The environment requires a v* tag and manual
-  # approval, and the Azure federated credential accepts only this environment.
+  # Only this job can use Azure. The repo's release-signing environment requires
+  # a v* tag and manual approval, and the Azure federated credential accepts only
+  # that repo and environment. A fork would auto-create the environment without
+  # any rules, so skip the job there instead of burning two builds on a failure.
   sign-release:
     name: Sign release binaries
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && github.repository == 'bleachbit/pygtkwin'
     runs-on: windows-latest
     timeout-minutes: 60
     needs: [vcpkg-build, pygobject-build]
