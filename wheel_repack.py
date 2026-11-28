@@ -17,20 +17,38 @@ import io
 import stat
 import sys
 import zipfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
+
+# Windows drops a trailing dot or space, zipfile rewrites these characters, and
+# a device name is not a file at all. Two members that only differ that way
+# would extract to one file, or to none.
+UNSAFE_CHARACTERS = '<>:"|?*'
+RESERVED_NAMES = frozenset(
+    ["con", "prn", "aux", "nul"]
+    + [f"com{number}" for number in range(1, 10)]
+    + [f"lpt{number}" for number in range(1, 10)]
+)
 
 
 def validate_member_name(name):
-    """Reject archive members that could extract outside the destination."""
+    """Reject members that could escape the destination or collide on extract."""
     if not name:
         raise ValueError("empty member name")
     if "\\" in name:
         raise ValueError(f"backslash in member name: {name}")
     if len(name) > 1 and name[1] == ":":
         raise ValueError(f"drive letter in member name: {name}")
-    path = PurePosixPath(name)
-    if path.is_absolute() or ".." in path.parts:
-        raise ValueError(f"unsafe member name: {name}")
+    # A directory member ends in "/"; every other segment must be canonical
+    for segment in name.rstrip("/").split("/"):
+        if not segment or segment in (".", ".."):
+            raise ValueError(f"unsafe member name: {name}")
+        if segment != segment.rstrip(". "):
+            raise ValueError(f"trailing dot or space in member name: {name}")
+        if any(character in UNSAFE_CHARACTERS or ord(character) < 32 for character in segment):
+            raise ValueError(f"unsafe character in member name: {name}")
+        # "NUL .txt" is the NUL device too, but " NUL.txt" is an ordinary file
+        if segment.partition(".")[0].rstrip(" ").lower() in RESERVED_NAMES:
+            raise ValueError(f"reserved device name in member name: {name}")
 
 
 def unpack_wheel(wheel, destination):
@@ -41,9 +59,12 @@ def unpack_wheel(wheel, destination):
     with zipfile.ZipFile(wheel) as archive:
         for info in archive.infolist():
             validate_member_name(info.filename)
-            if info.filename in seen:
+            # Extracting to a case-insensitive filesystem would collapse two
+            # members that differ only in case into one file
+            key = info.filename.casefold()
+            if key in seen:
                 raise ValueError(f"duplicate member name: {info.filename}")
-            seen.add(info.filename)
+            seen.add(key)
             mode = (info.external_attr >> 16) & 0o170000
             if mode == stat.S_IFLNK:
                 raise ValueError(f"symlink member is not allowed: {info.filename}")
@@ -105,6 +126,7 @@ def validate_record(wheel, record_path):
         bad = archive.testzip()
         if bad:
             raise ValueError(f"corrupt member in repacked wheel: {bad}")
+        names = set(archive.namelist())
         rows = csv.reader(archive.read(record_path).decode("utf-8").splitlines())
         for row in rows:
             if len(row) != 3:
@@ -112,6 +134,8 @@ def validate_record(wheel, record_path):
             relative, digest, size = row
             if relative == record_path:
                 continue
+            if relative not in names:
+                raise ValueError(f"RECORD lists a missing member: {relative}")
             data = archive.read(relative)
             encoded = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode("ascii")
             if digest != f"sha256={encoded}" or int(size) != len(data):
