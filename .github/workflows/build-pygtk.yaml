@@ -41,6 +41,8 @@ jobs:
     name: Build python and PyGTK (${{ matrix.triplet }})
     runs-on: windows-latest
     timeout-minutes: 180
+    permissions:
+      contents: read
     strategy:
       # A cancelled matrix job would not save its vcpkg cache
       fail-fast: false
@@ -85,9 +87,9 @@ jobs:
           "$venv_dir/python" -m pip check
           echo "$venv_dir" >> "$GITHUB_PATH"
 
-      - name: Test the GIR filter
+      - name: Test Python helpers
         shell: bash
-        run: python -m unittest gir/test_filter_glib_gir.py
+        run: python -m unittest gir/test_filter_glib_gir.py test_wheel_repack.py
 
       - name: Set up pygtkwin environment
         uses: $/actions/pygtkwin-env
@@ -135,6 +137,8 @@ jobs:
         run: |
           ./validate-build.sh "vcpkg/installed/$VCPKG_TRIPLET"
 
+      # Release artifacts are signed by the isolated sign-release job.
+
       - name: Package the build
         shell: pwsh
         env:
@@ -170,22 +174,25 @@ jobs:
         if: matrix.triplet == 'x64-windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: versions
           path: versions.md
-          archive: false
           if-no-files-found: error
 
-      - name: Upload the build artifact
+      - name: Upload the unsigned build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: unsigned-gtk-${{ matrix.triplet }}
           path: ${{ env.GTK_BUILD_NAME }}.7z
-          # Already compressed; the artifact is named after the file
-          archive: false
+          # Already compressed; store the artifact zip without compression
+          compression-level: 0
           if-no-files-found: error
 
   pygobject-build:
     name: Build pygobject (${{ matrix.triplet }})
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     needs: vcpkg-build
     strategy:
       fail-fast: false
@@ -211,7 +218,7 @@ jobs:
       - name: Download PyGTK artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ env.GTK_BUILD_NAME }}.7z
+          name: unsigned-gtk-${{ matrix.triplet }}
 
       - name: Extract PyGTK files
         shell: bash
@@ -229,12 +236,103 @@ jobs:
         shell: pwsh
         run: ./test-pygobject.ps1 -Wheel $env:PYGOBJECT_WHL
 
-      - name: Upload wheel
+      # The isolated sign-release job signs and repacks the wheel.
+
+      - name: Upload unsigned wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: unsigned-pygobject-${{ matrix.wheel }}
           path: ${{ env.PYGOBJECT_WHL }}
-          # A wheel is already a zip; the artifact is named after the file
-          archive: false
+          # A wheel is already compressed; store the artifact zip without compression
+          compression-level: 0
+          if-no-files-found: error
+
+  # Only this job can use Azure. The environment requires a v* tag and manual
+  # approval, and the Azure federated credential accepts only this environment.
+  sign-release:
+    name: Sign release binaries
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    needs: [vcpkg-build, pygobject-build]
+    environment: release-signing
+    permissions:
+      contents: read
+      # OIDC token for Azure login (Artifact Signing)
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned GTK x86 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-gtk-x86-windows
+          path: unsigned-artifacts/gtk-x86-windows
+
+      - name: Download unsigned GTK x64 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-gtk-x64-windows
+          path: unsigned-artifacts/gtk-x64-windows
+
+      - name: Download unsigned PyGObject win32 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-pygobject-win32
+          path: unsigned-artifacts/pygobject-win32
+
+      - name: Download unsigned PyGObject x64 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-pygobject-win_amd64
+          path: unsigned-artifacts/pygobject-win_amd64
+
+      - name: Prepare files for signing
+        shell: pwsh
+        run: ./sign-release.ps1 -Phase Prepare
+
+      - name: Azure login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign release files with Azure Artifact Signing
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: bleachbitcodesign
+          certificate-profile-name: AndrewProfile
+          files-catalog: ${{ github.workspace }}\sign-catalog.txt
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          # Signing tools must not come from a cache that branch builds can write
+          cache-dependencies: false
+
+      - name: Verify and package signed files
+        shell: pwsh
+        run: ./sign-release.ps1 -Phase Finish
+
+      - name: Upload signed GTK archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-gtk-archives
+          path: signed-artifacts/*.7z
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload signed PyGObject wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-pygobject-wheels
+          path: signed-artifacts/*.whl
+          compression-level: 0
           if-no-files-found: error
 
   # One job creates the release, so parallel jobs don't race to create it
@@ -243,7 +341,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [vcpkg-build, pygobject-build]
+    needs: sign-release
     permissions:
       contents: write # create the release and upload its files
 
@@ -253,15 +351,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the build artifacts
+      - name: Download signed GTK archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          merge-multiple: true
+          name: signed-gtk-archives
+          path: release-files
+
+      - name: Download signed PyGObject wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-pygobject-wheels
+          path: release-files
+
+      - name: Download the versions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: versions
+          path: release-files
+
+      - name: Flatten release files
+        # Artifact upload can preserve a directory component for wildcard paths
+        run: find release-files -mindepth 2 -type f -exec mv -t release-files {} +
 
       - name: Create Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          NOTES_FILE: versions.md
-        run: ./create-release.sh "$TAG" gtk*.7z pygobject-*.whl
+          NOTES_FILE: release-files/versions.md
+        run: ./create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
