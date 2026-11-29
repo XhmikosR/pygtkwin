@@ -22,7 +22,8 @@ $pyVersion = & $env:PYTHON -c 'import sysconfig; print(sysconfig.get_python_vers
 $pyTag = $pyVersion.Replace('.', '')
 
 $requirement = Get-Content (Join-Path $PSScriptRoot 'requirements-pygobject.txt') -Raw
-if ($requirement -notmatch '(?mi)^pygobject==(\S+)') {
+# Same pin format as write-versions.ps1: no marker, no line continuation
+if ($requirement -notmatch '(?mi)^pygobject==([^\s\\;]+)') {
     throw 'No pygobject pin in requirements-pygobject.txt'
 }
 $version = $Matches[1]

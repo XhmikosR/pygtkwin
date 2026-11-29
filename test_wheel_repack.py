@@ -76,6 +76,61 @@ class WheelRepackTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate member"):
                 wheel_repack.unpack_wheel(wheel, tmp / "out")
 
+    def test_unpack_rejects_case_colliding_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            wheel = tmp / "bad.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("pkg/Native.cp312-win32.pyd", "one")
+                archive.writestr("pkg/native.cp312-win32.pyd", "two")
+            with self.assertRaisesRegex(ValueError, "duplicate member"):
+                wheel_repack.unpack_wheel(wheel, tmp / "out")
+
+    def test_unpack_rejects_names_that_collapse_on_extract(self):
+        # Each of these extracts to pkg/x, or to nothing at all for a device name
+        cases = {
+            "pkg//x": "unsafe member",
+            "pkg/./x": "unsafe member",
+            "pkg/x.": "trailing dot or space",
+            "pkg/x ": "trailing dot or space",
+            "pkg/a:b": "unsafe character",
+            "pkg/CON": "reserved device name",
+            "pkg/nul.txt": "reserved device name",
+            "pkg/NUL .txt": "reserved device name",
+            "pkg/CON .log": "reserved device name",
+        }
+        for name, message in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                tmp = Path(tmp)
+                wheel = tmp / "bad.whl"
+                with zipfile.ZipFile(wheel, "w") as archive:
+                    archive.writestr("pkg/x", "one")
+                    archive.writestr(name, "two")
+                with self.assertRaisesRegex(ValueError, message):
+                    wheel_repack.unpack_wheel(wheel, tmp / "out")
+
+    def test_unpack_accepts_ordinary_names(self):
+        # These all extract to their own file, including the near misses
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            wheel = tmp / "ok.whl"
+            names = ["pkg/module.py", "pkg/my file.txt", "pkg/NULL .txt", "pkg/ NUL.txt"]
+            with zipfile.ZipFile(wheel, "w") as archive:
+                for name in names:
+                    archive.writestr(name, "x")
+            out = tmp / "out"
+            wheel_repack.unpack_wheel(wheel, out)
+            self.assertEqual(len(wheel_repack.wheel_files(out)), len(names))
+
+    def test_validate_record_rejects_missing_member(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / "bad.whl"
+            record_path = "pkg-1.0.dist-info/RECORD"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr(record_path, f"pkg/gone.py,sha256=x,1\n{record_path},,\n")
+            with self.assertRaisesRegex(ValueError, "missing member"):
+                wheel_repack.validate_record(wheel, record_path)
+
 
 if __name__ == "__main__":
     unittest.main()

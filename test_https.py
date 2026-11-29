@@ -53,7 +53,7 @@ def main():
             os.add_dll_directory(dll_directory)
 
     # Imported after os.add_dll_directory so the OpenSSL DLLs are found.
-    import hashlib
+    import bz2
     import socket
     import ssl
     import urllib.request
@@ -64,9 +64,6 @@ def main():
     port = 443
     path = "/chaff/clinton_subject_model.json.bz2"
     timeout = 15
-    # Pinned so the test also catches truncation/corruption, not just
-    # connectivity.  Update this if BleachBit regenerates the chaff file.
-    expected_sha256 = "d068ef193a55e7fb879a1455274c8be85bd5da693cb8d8c0a1bc36bb101bd9f3"
 
     print(f"OpenSSL: {ssl.OPENSSL_VERSION}")
 
@@ -85,29 +82,35 @@ def main():
         print(f"FAIL: negotiated {version}, expected TLSv1.2 or TLSv1.3")
         sys.exit(1)
 
-    # 2. End-to-end HTTPS GET with certificate verification enabled.  Read the
-    #    whole file and verify its SHA-256 against a pinned value; the "BZh"
+    # 2. End-to-end HTTPS GET with certificate verification enabled.  The "BZh"
     #    bzip2 magic is a fast early sanity check for real data vs. an error
-    #    page.
+    #    page, and decoding the whole stream catches a short or corrupt read
+    #    without pinning the contents of a file BleachBit regenerates.
     url = f"https://{host}{path}"
     req = urllib.request.Request(url, headers={"User-Agent": "pygtkwin-smoke-test"})
 
     def fetch():
         with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
-            return resp.status, resp.read()
+            return resp.status, resp.headers.get("Content-Length"), resp.read()
 
-    status, body = with_retries(fetch)
+    status, length, body = with_retries(fetch)
     print(f"HTTPS GET {url} -> {status}, {len(body)} bytes")
     if status != 200:
         print(f"FAIL: HTTP status {status}")
         sys.exit(1)
+    if length is not None and int(length) != len(body):
+        print(f"FAIL: read {len(body)} bytes, Content-Length said {length}")
+        sys.exit(1)
     if body[:3] != b"BZh":
         print(f"FAIL: expected bzip2 magic 'BZh', got {body[:3]!r}")
         sys.exit(1)
-    digest = hashlib.sha256(body).hexdigest()
-    if digest != expected_sha256:
-        print(f"FAIL: sha256 {digest} != expected {expected_sha256}")
+    try:
+        # ValueError for a short read, OSError for a corrupt stream
+        decoded = bz2.decompress(body)
+    except (ValueError, OSError) as err:
+        print(f"FAIL: bzip2 decode failed: {err}")
         sys.exit(1)
+    print(f"bzip2 decode OK: {len(decoded)} bytes")
 
     print(f"PASS: HTTPS smoke test succeeded ({version})")
 
