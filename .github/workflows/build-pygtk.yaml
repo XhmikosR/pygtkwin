@@ -235,6 +235,39 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # Otherwise nothing runs sign-release.ps1 until a tag, where a failure means
+  # deleting the tag and starting over. Everything up to the catalog needs no
+  # secrets, so run that much on every other ref.
+  test-signing:
+    name: Test signing preparation
+    if: github.ref_type != 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: [vcpkg-build, pygobject-build]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Download unsigned artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unsigned-*
+          path: unsigned-artifacts
+
+      - name: Prepare files for signing
+        shell: pwsh
+        run: ./sign-release.ps1 -Phase Prepare
+
   # Only this job can use Azure. The repo's release-signing environment requires
   # a v* tag and manual approval, and the Azure federated credential accepts only
   # that repo and environment. A fork would auto-create the environment without
