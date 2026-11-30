@@ -10,11 +10,11 @@ on:
       - 'v*'
     paths: &paths
       - '.github/workflows/build-gtk-themes.yaml'
-      - 'create-release.sh'
-      - 'install-theme-tools.sh'
-      - 'make_gtk_theme.sh'
       - 'package.json'
       - 'package-lock.json'
+      - 'scripts/create-release.sh'
+      - 'scripts/install-theme-tools.sh'
+      - 'scripts/make_gtk_theme.sh'
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -45,7 +45,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install dependencies
-        run: ./install-theme-tools.sh
+        run: ./scripts/install-theme-tools.sh
 
       - name: Install svgo
         # Ignore scripts to avoid potential security issues.
@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/theme-assets
-          key: ${{ runner.os }}-theme-assets-${{ hashFiles('make_gtk_theme.sh', 'install-theme-tools.sh', 'package-lock.json') }}
+          key: ${{ runner.os }}-theme-assets-${{ hashFiles('scripts/make_gtk_theme.sh', 'scripts/install-theme-tools.sh', 'package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-theme-assets-
 
@@ -67,7 +67,7 @@ jobs:
         env:
           ASSET_CACHE_DIR: ${{ runner.temp }}/theme-assets
         # The script resets PATH, so pass it setup-node's bin dir
-        run: NODE_DIR="$(dirname "$(command -v node)")" ./make_gtk_theme.sh
+        run: NODE_DIR="$(dirname "$(command -v node)")" ./scripts/make_gtk_theme.sh
 
       - name: Upload themes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,4 +105,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: ./create-release.sh "$TAG" gtk-themes.7z
+        run: ./scripts/create-release.sh "$TAG" gtk-themes.7z

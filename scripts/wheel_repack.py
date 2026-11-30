@@ -5,8 +5,8 @@ Uses only the Python standard library, so the release signing job does not
 need to install the wheel package before repacking signed binaries.
 
 Usage:
-    python wheel_repack.py unpack <wheel> <directory>
-    python wheel_repack.py repack <directory> <wheel>
+    python scripts/wheel_repack.py unpack <wheel> <directory>
+    python scripts/wheel_repack.py repack <directory> <wheel>
 """
 
 import argparse

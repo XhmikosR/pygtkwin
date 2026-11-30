@@ -2,8 +2,8 @@
 # Prepare unsigned release artifacts for Azure Artifact Signing, then copy the
 # signatures to duplicate files, verify them, and package the signed artifacts.
 # The catalog format is relative to the workflow workspace, so run from there.
-# Usage: ./sign-release.ps1 -Phase Prepare
-#        ./sign-release.ps1 -Phase Finish
+# Usage: ./scripts/sign-release.ps1 -Phase Prepare
+#        ./scripts/sign-release.ps1 -Phase Finish
 
 param(
     [Parameter(Mandatory)]

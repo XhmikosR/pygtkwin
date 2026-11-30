@@ -3,13 +3,17 @@
 import base64
 import csv
 import hashlib
+import importlib.util
 import tempfile
 import unittest
 import warnings
 import zipfile
 from pathlib import Path
 
-import wheel_repack
+MODULE_PATH = Path(__file__).with_name("wheel_repack.py")
+SPEC = importlib.util.spec_from_file_location("wheel_repack", MODULE_PATH)
+wheel_repack = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(wheel_repack)
 
 
 class WheelRepackTest(unittest.TestCase):

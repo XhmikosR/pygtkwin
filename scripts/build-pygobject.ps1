@@ -2,7 +2,7 @@
 # Build the PyGObject wheel against the extracted GTK build and export its
 # path as PYGOBJECT_WHL. Needs the pygtkwin-env variables. The version and
 # hashes come from requirements-pygobject.txt, which Dependabot updates.
-# Usage: ./build-pygobject.ps1 -WheelTag win32
+# Usage: ./scripts/build-pygobject.ps1 -WheelTag win32
 
 param(
     [Parameter(Mandatory)]
@@ -13,6 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
 if (-not (Test-Path -LiteralPath $env:PYTHON -PathType Leaf)) {
     throw "Python executable not found at $env:PYTHON"
 }
@@ -21,7 +23,7 @@ if (-not (Test-Path -LiteralPath $env:PYTHON -PathType Leaf)) {
 $pyVersion = & $env:PYTHON -c 'import sysconfig; print(sysconfig.get_python_version())'
 $pyTag = $pyVersion.Replace('.', '')
 
-$requirement = Get-Content (Join-Path $PSScriptRoot 'requirements-pygobject.txt') -Raw
+$requirement = Get-Content (Join-Path $repoRoot 'requirements-pygobject.txt') -Raw
 # Same pin format as write-versions.ps1: no marker, no line continuation
 if ($requirement -notmatch '(?mi)^pygobject==([^\s\\;]+)') {
     throw 'No pygobject pin in requirements-pygobject.txt'
@@ -45,7 +47,7 @@ tar -xf $tarball
 # The GTK build's Python ships without pip. The bundled one is enough and
 # stays pinned through the vcpkg commit.
 & $env:PYTHON -m ensurepip --upgrade
-& $env:PYTHON -m pip install --no-deps -r (Join-Path $PSScriptRoot 'requirements.txt')
+& $env:PYTHON -m pip install --no-deps -r (Join-Path $repoRoot 'requirements.txt')
 # No pip check: the pkgconf Windows wheel's metadata claims linux_x86_64
 
 $libs = Join-Path $env:PYTHON_DIR 'libs'

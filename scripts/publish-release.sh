@@ -10,7 +10,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # own run, which is done long before signing is approved, so a missing asset
 # leaves the draft alone.
 # Needs GH_TOKEN and GH_REPO.
-# Usage: ./publish-release.sh <tag> [required asset]...
+# Usage: ./scripts/publish-release.sh <tag> [required asset]...
 
 usage="usage: $0 <tag> [required asset]..."
 tag="${1:?${usage}}"

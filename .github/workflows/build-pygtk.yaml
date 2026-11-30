@@ -16,13 +16,13 @@ on:
       - '.gitattributes'
       - '.gitignore'
       - '.shellcheckrc'
-      - 'cleanup-pr-caches.sh'
-      - 'install-theme-tools.sh'
       - 'LICENSE'
-      - 'make_gtk_theme.sh'
       - 'package-lock.json'
       - 'package.json'
       - 'README.md'
+      - 'scripts/cleanup-pr-caches.sh'
+      - 'scripts/install-theme-tools.sh'
+      - 'scripts/make_gtk_theme.sh'
   pull_request:
     paths-ignore: *paths-ignore
   workflow_dispatch:
@@ -90,15 +90,15 @@ jobs:
 
       - name: Test Python helpers
         shell: bash
-        run: python -m unittest gir/test_filter_glib_gir.py test_wheel_repack.py
+        run: python -m unittest gir/test_filter_glib_gir.py scripts/test_wheel_repack.py
 
       - name: Set up pygtkwin environment
-        uses: $/actions/pygtkwin-env
+        uses: $/.github/actions/pygtkwin-env
 
       - name: Prepare vcpkg
         id: vcpkg-prepare
         shell: pwsh
-        run: ./build-vcpkg.ps1 -Triplet $env:VCPKG_TRIPLET -Phase Prepare
+        run: ./scripts/build-vcpkg.ps1 -Triplet $env:VCPKG_TRIPLET -Phase Prepare
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
@@ -117,7 +117,7 @@ jobs:
 
       - name: vcpkg build
         shell: pwsh
-        run: ./build-vcpkg.ps1 -Triplet $env:VCPKG_TRIPLET -Phase Install -PruneCache
+        run: ./scripts/build-vcpkg.ps1 -Triplet $env:VCPKG_TRIPLET -Phase Install -PruneCache
 
       - name: Save vcpkg binary cache
         if: github.ref_type != 'tag' && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -131,12 +131,12 @@ jobs:
       - name: Generate platform-specific typelibs
         shell: bash
         run: |
-          ./generate-platform-typelibs.sh "vcpkg/installed/$VCPKG_TRIPLET"
+          ./scripts/generate-platform-typelibs.sh "vcpkg/installed/$VCPKG_TRIPLET"
 
       - name: Validate build
         shell: bash
         run: |
-          ./validate-build.sh "vcpkg/installed/$VCPKG_TRIPLET"
+          ./scripts/validate-build.sh "vcpkg/installed/$VCPKG_TRIPLET"
 
       # Release artifacts are signed by the isolated sign-release job.
 
@@ -145,16 +145,16 @@ jobs:
         env:
           # 5 is 7z's default; releases get the smallest archive
           COMPRESSION_LEVEL: ${{ github.ref_type == 'tag' && '9' || '5' }}
-        run: ./package-build.ps1 -Triplet $env:VCPKG_TRIPLET -Archive "$env:GTK_BUILD_NAME.7z" -Level $env:COMPRESSION_LEVEL
+        run: ./scripts/package-build.ps1 -Triplet $env:VCPKG_TRIPLET -Archive "$env:GTK_BUILD_NAME.7z" -Level $env:COMPRESSION_LEVEL
 
       - name: Test the build
         shell: pwsh
-        run: ./test-build.ps1
+        run: ./scripts/test-build.ps1
 
       - name: Write the versions
         shell: pwsh
         run: |
-          ./write-versions.ps1 -Triplet $env:VCPKG_TRIPLET -Out versions.md
+          ./scripts/write-versions.ps1 -Triplet $env:VCPKG_TRIPLET -Out versions.md
           Get-Content versions.md | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
 
       - name: Upload the versions
@@ -201,7 +201,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up pygtkwin environment
-        uses: $/actions/pygtkwin-env
+        uses: $/.github/actions/pygtkwin-env
 
       - name: Download PyGTK artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -218,11 +218,11 @@ jobs:
         shell: pwsh
         env:
           WHEEL_TAG: ${{ matrix.wheel }}
-        run: ./build-pygobject.ps1 -WheelTag $env:WHEEL_TAG
+        run: ./scripts/build-pygobject.ps1 -WheelTag $env:WHEEL_TAG
 
       - name: Test wheel
         shell: pwsh
-        run: ./test-pygobject.ps1 -Wheel $env:PYGOBJECT_WHL
+        run: ./scripts/test-pygobject.ps1 -Wheel $env:PYGOBJECT_WHL
 
       # The isolated sign-release job signs and repacks the wheel.
 
@@ -266,7 +266,7 @@ jobs:
 
       - name: Prepare files for signing
         shell: pwsh
-        run: ./sign-release.ps1 -Phase Prepare
+        run: ./scripts/sign-release.ps1 -Phase Prepare
 
   # Only this job can use Azure. The repo's release-signing environment requires
   # a v* tag and manual approval, and the Azure federated credential accepts only
@@ -307,7 +307,7 @@ jobs:
 
       - name: Prepare files for signing
         shell: pwsh
-        run: ./sign-release.ps1 -Phase Prepare
+        run: ./scripts/sign-release.ps1 -Phase Prepare
 
       - name: Azure login
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -331,7 +331,7 @@ jobs:
 
       - name: Verify and package signed files
         shell: pwsh
-        run: ./sign-release.ps1 -Phase Finish
+        run: ./scripts/sign-release.ps1 -Phase Finish
 
       - name: Upload signed GTK archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -396,7 +396,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           NOTES_FILE: release-files/versions.md
-        run: ./create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
+        run: ./scripts/create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
 
       # The themes workflow uploads its archive to the same draft from its own
       # run, so require it here.
@@ -405,7 +405,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: ./publish-release.sh "$TAG" gtk-themes.7z
+        run: ./scripts/publish-release.sh "$TAG" gtk-themes.7z
 
   # A fork cannot sign, so it releases the unsigned builds to test the release
   # path. The condition keeps this off the upstream repo, which releases only
@@ -446,7 +446,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           NOTES_FILE: release-files/versions.md
-        run: ./create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
+        run: ./scripts/create-release.sh "$TAG" release-files/gtk*.7z release-files/pygobject-*.whl
 
       # No required assets: a fork tags to test this path, not to ship
       - name: Publish the release
@@ -454,4 +454,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: ./publish-release.sh "$TAG"
+        run: ./scripts/publish-release.sh "$TAG"

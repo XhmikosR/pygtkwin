@@ -41,7 +41,7 @@ for tool in sassc oxipng npm 7z; do
 done
 
 current_dir=$(pwd)
-repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cache_root=""
 if [[ -n "${ASSET_CACHE_DIR:-}" ]]; then
     cache_root=$(realpath -m -- "${ASSET_CACHE_DIR}")

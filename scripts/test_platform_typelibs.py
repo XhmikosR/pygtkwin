@@ -2,7 +2,7 @@
 
 Run with GI_TYPELIB_PATH pointing at the build's girepository-1.0, e.g.:
 
-    python test_platform_typelibs.py --dll-directory <vcpkg_installed>/x86-windows/bin
+    python scripts/test_platform_typelibs.py --dll-directory <vcpkg_installed>/x86-windows/bin
 
 GLib only warns on stderr about missing or conflicting platform typelibs, so
 the caller has to check stderr as well as the exit code.
