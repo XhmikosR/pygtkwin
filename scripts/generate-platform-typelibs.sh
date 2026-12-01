@@ -15,12 +15,12 @@
 # emits "Name conflict for platform-specific symbol" warnings (pygobject
 # bug #760).
 #
-# Usage: ./generate-platform-typelibs.sh <vcpkg_installed_triplet_dir>
-# Example: ./generate-platform-typelibs.sh vcpkg_installed/x86-windows
+# Usage: ./scripts/generate-platform-typelibs.sh <vcpkg_installed_triplet_dir>
+# Example: ./scripts/generate-platform-typelibs.sh vcpkg_installed/x86-windows
 set -euo pipefail
 
 dir="${1:?usage: $0 <triplet_dir>}"
-script_dir="$(cd "$(dirname "$0")" && pwd)"
+repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 
 gir_dir="${dir}/share/gir-1.0"
 typelib_dir="${dir}/lib/girepository-1.0"
@@ -85,12 +85,12 @@ if [[ -z "${python_bin}" || ! -f "${python_bin}" ]]; then
 fi
 
 # 1. Install the platform GIRs before compiling their typelibs.
-cp "${script_dir}/gir/GLibWin32-2.0.gir" "${script_dir}/gir/GioWin32-2.0.gir" "${gir_dir}/"
+cp "${repo_dir}/gir/GLibWin32-2.0.gir" "${repo_dir}/gir/GioWin32-2.0.gir" "${gir_dir}/"
 
 # 2. Remove only symbols provided by the matching platform GIR, then
 #    recompile the base typelibs from the filtered metadata.
 for namespace in GLib Gio; do
-    "${python_bin}" "${script_dir}/gir/filter_glib_gir.py" \
+    "${python_bin}" "${repo_dir}/gir/filter_glib_gir.py" \
         "${gir_dir}/${namespace}-2.0.gir" "${gir_dir}/${namespace}Win32-2.0.gir" \
         "${gir_dir}/${namespace}-2.0.gir.filtered"
     mv "${gir_dir}/${namespace}-2.0.gir.filtered" "${gir_dir}/${namespace}-2.0.gir"

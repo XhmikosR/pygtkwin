@@ -2,7 +2,7 @@
 # Patch the vcpkg checkout at ./vcpkg and build Python and the GTK stack.
 # CI runs -Phase Prepare and -Phase Install as separate steps, so it can
 # restore the binary cache keyed on the ABI hash that Prepare outputs.
-# Usage: ./build-vcpkg.ps1 -Triplet x86-windows
+# Usage: ./scripts/build-vcpkg.ps1 -Triplet x86-windows
 
 param(
     [Parameter(Mandatory)]
@@ -16,7 +16,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$patches = Join-Path $PSScriptRoot 'patches'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$patches = Join-Path $repoRoot 'patches'
 $ports = @(
     'python3'
     'fontconfig[tools]'
@@ -34,7 +35,7 @@ $cacheDir = Join-Path $env:LOCALAPPDATA 'vcpkg\archives'
 $binarySource = "--binarysource=clear;files,$cacheDir,readwrite"
 New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
 
-Push-Location (Join-Path $PSScriptRoot 'vcpkg')
+Push-Location (Join-Path $repoRoot 'vcpkg')
 try {
     if ($Phase -ne 'Install') {
         # Start from the pinned commit, so Prepare can run again on this checkout

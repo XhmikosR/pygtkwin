@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Copy the vcpkg tree to vcpkg_installed, drop what isn't shipped and pack it.
-# Usage: ./package-build.ps1 -Triplet x86-windows -Archive gtk3.24-x86-windows.7z -Level 9
+# Usage: ./scripts/package-build.ps1 -Triplet x86-windows -Archive gtk3.24-x86-windows.7z -Level 9
 
 param(
     [Parameter(Mandatory)]

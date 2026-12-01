@@ -2,7 +2,7 @@
 # Install the PyGObject wheel into the GTK build's Python and check that it
 # loads GTK and the platform-specific typelibs without warnings. Needs the
 # pygtkwin-env variables.
-# Usage: ./test-pygobject.ps1 -Wheel <path to .whl>
+# Usage: ./scripts/test-pygobject.ps1 -Wheel <path to .whl>
 
 param(
     [Parameter(Mandatory)]

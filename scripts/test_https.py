@@ -3,7 +3,7 @@
 Verifies that the debloated OpenSSL build can still perform a TLS 1.2/1.3
 handshake and an end-to-end HTTPS request.  Run after the vcpkg build, e.g.:
 
-    python test_https.py --dll-directory <vcpkg_installed>/x86-windows/bin
+    python scripts/test_https.py --dll-directory <vcpkg_installed>/x86-windows/bin
 
 The --dll-directory option must be processed before importing ssl so that
 libcrypto-3.dll / libssl-3.dll are on the DLL search path.

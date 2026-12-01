@@ -11,7 +11,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # files are up. A tag that only builds themes leaves a draft to publish by hand.
 # NOTES_FILE, if set, goes at the top of the release notes.
 # Needs GH_TOKEN and GH_REPO.
-# Usage: ./create-release.sh <tag> <file>...
+# Usage: ./scripts/create-release.sh <tag> <file>...
 
 usage="usage: $0 <tag> <file>..."
 tag="${1:?${usage}}"

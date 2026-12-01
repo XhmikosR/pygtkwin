@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 # Write the versions of the main components as a Markdown table, for the
 # release notes and the job summary. Run it after build-vcpkg.ps1.
-# Usage: ./write-versions.ps1 -Triplet x64-windows -Out versions.md
+# Usage: ./scripts/write-versions.ps1 -Triplet x64-windows -Out versions.md
 
 param(
     [Parameter(Mandatory)]
@@ -13,6 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
 # The version of a pip requirement, without any marker or line continuation
 function Get-PinnedVersion {
     param(
@@ -22,7 +24,7 @@ function Get-PinnedVersion {
         [string]$Package
     )
 
-    $path = Join-Path $PSScriptRoot $File
+    $path = Join-Path $repoRoot $File
     $pins = Get-Content -LiteralPath $path -Raw
     $pin = [regex]::Match($pins, "(?mi)^$([regex]::Escape($Package))==([^\s\\;]+)")
     if (-not $pin.Success) {
@@ -31,7 +33,7 @@ function Get-PinnedVersion {
     $pin.Groups[1].Value
 }
 
-$installed = & (Join-Path $PSScriptRoot 'vcpkg/vcpkg') list --x-json | ConvertFrom-Json -AsHashtable
+$installed = & (Join-Path $repoRoot 'vcpkg/vcpkg') list --x-json | ConvertFrom-Json -AsHashtable
 if (-not $installed) {
     throw 'vcpkg list returned no packages'
 }

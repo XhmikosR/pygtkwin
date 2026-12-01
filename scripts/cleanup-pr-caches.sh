@@ -9,7 +9,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # read-only token, so their caches outlive the pull_request trigger and the
 # daily run cleans them up here.
 # Needs GH_TOKEN and GH_REPO.
-# Usage: ./cleanup-pr-caches.sh
+# Usage: ./scripts/cleanup-pr-caches.sh
 
 refs=$(gh cache list --limit 1000 --json ref \
     --jq '[.[].ref | capture("^refs/pull/(?<pr>[0-9]+)/merge$").pr] | unique[]')

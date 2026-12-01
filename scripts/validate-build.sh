@@ -6,8 +6,8 @@ set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 # Validate that the vcpkg build produced expected key files.
-# Usage: ./validate-build.sh <vcpkg_installed_triplet_dir>
-# Example: ./validate-build.sh vcpkg/installed/x86-windows
+# Usage: ./scripts/validate-build.sh <vcpkg_installed_triplet_dir>
+# Example: ./scripts/validate-build.sh vcpkg/installed/x86-windows
 
 dir="${1:?usage: $0 <triplet_dir>}"
 bindir="${dir}/bin"

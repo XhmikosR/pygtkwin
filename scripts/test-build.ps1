@@ -2,7 +2,7 @@
 # Run the packaged build's own Python: the interpreter checks, the versions and
 # the HTTPS smoke test. Run it after package-build.ps1; needs the pygtkwin-env
 # variables. pip is not installed.
-# Usage: ./test-build.ps1
+# Usage: ./scripts/test-build.ps1
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
